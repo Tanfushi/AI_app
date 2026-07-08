@@ -19,6 +19,29 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ./venv/bin/python src/main.py
 ```
 
+## 交互式前端仪表盘
+
+跑完 CLI 会存 `output/report.json`。要看**可交互的可视化**(流程图、因果系数带置信区间对照真值、分人群、UI→行为热力图、两道验证看板):
+
+**方式一 · 双击即看(静态)**
+直接用浏览器打开 `index.html`。内置了一份默认数据,零依赖零后端,适合分享。
+(此模式下"重跑管线"按钮不可用,因为没有 Python 后端。)
+
+**方式二 · 完整交互(可调参重跑 / 接真实 Claude)**
+
+```bash
+./venv/bin/pip install flask
+./venv/bin/python server.py
+# 浏览器打开 http://127.0.0.1:5000
+```
+
+页面上可调**样本数 / 随机种子 / 留出比例**,点「▶ 重跑管线」即时跑完整条 Python 管线看新结果。
+设了 `ANTHROPIC_API_KEY` 再启动,AI 步骤就走真实 Claude,徽章会变绿。
+
+前后端映射:`server.py` 是极薄的 Flask 包装,真正的计算在 `src/pipeline.py` 的
+`run_pipeline()`(由 CLI 和 API 共用,保证两边结果一致)。
+
+
 ## 流程图 → 代码映射
 
 | 流程图节点 | 文件 | 说明 |

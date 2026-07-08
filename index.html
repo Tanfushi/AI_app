@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>双线因果分析 · 交互仪表盘</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #0e1117; --panel: #161b22; --panel2: #1c2230; --border: #2a3140;
+    --fg: #e6edf3; --muted: #8b98a9; --accent: #58a6ff; --accent2: #a371f7;
+    --good: #3fb950; --bad: #f85149; --warn: #d29922;
+    --left: #58a6ff; --right: #f778ba;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    line-height: 1.5;
+  }
+  header {
+    padding: 20px 28px; border-bottom: 1px solid var(--border);
+    background: linear-gradient(120deg, #161b22, #10141c);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  header h1 { font-size: 20px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .mode-badge { font-size: 12px; padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border); color: var(--muted); }
+  .mode-live { color: var(--good); border-color: var(--good); }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 28px 80px; }
+
+  .controls {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 20px; margin-bottom: 24px; display: flex; align-items: flex-end;
+    gap: 20px; flex-wrap: wrap;
+  }
+  .controls .field { display: flex; flex-direction: column; gap: 6px; }
+  .controls label { font-size: 12px; color: var(--muted); }
+  .controls input[type=number], .controls input[type=range] { accent-color: var(--accent); }
+  .controls input[type=number] {
+    background: var(--panel2); border: 1px solid var(--border); color: var(--fg);
+    border-radius: 8px; padding: 8px 10px; width: 110px; font-size: 14px;
+  }
+  .controls .val { font-variant-numeric: tabular-nums; color: var(--accent); font-size: 13px; }
+  button.run {
+    background: var(--accent); color: #05121f; border: none; border-radius: 8px;
+    padding: 10px 22px; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  button.run:hover { filter: brightness(1.1); }
+  button.run:disabled { opacity: .5; cursor: not-allowed; }
+  .status { font-size: 12px; color: var(--muted); }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 26px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .kpi .k { font-size: 12px; color: var(--muted); }
+  .kpi .v { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .v.good { color: var(--good); } .kpi .v.bad { color: var(--bad); } .kpi .v.warn { color: var(--warn); }
+
+  h2.sec { font-size: 16px; margin: 34px 0 14px; display: flex; align-items: center; gap: 10px; }
+  h2.sec .tag { font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 600; }
+  .tag.left { background: rgba(88,166,255,.15); color: var(--left); }
+  .tag.right { background: rgba(247,120,186,.15); color: var(--right); }
+  .tag.merge { background: rgba(163,113,247,.15); color: var(--accent2); }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+  .card h3 { margin: 0 0 4px; font-size: 14px; }
+  .card p.hint { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+  .chart { width: 100%; height: 320px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } .kpis { grid-template-columns: 1fr 1fr; } }
+
+  /* 流程图 */
+  .flow { display: flex; gap: 14px; align-items: stretch; overflow-x: auto; padding-bottom: 6px; }
+  .flow-line { flex: 1; min-width: 0; }
+  .flow-line h4 { font-size: 13px; margin: 0 0 10px; }
+  .step {
+    background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--muted);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: .15s;
+    position: relative;
+  }
+  .step:hover { border-color: var(--accent); transform: translateX(2px); }
+  .step.left { border-left-color: var(--left); }
+  .step.right { border-left-color: var(--right); }
+  .step.merge { border-left-color: var(--accent2); }
+  .step .t { font-size: 13px; font-weight: 600; }
+  .step .d { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .step .ai { position: absolute; top: 8px; right: 10px; font-size: 10px; color: var(--accent2); }
+
+  /* 规则 / 方案 / 假设 列表 */
+  .rule, .variant, .hypo { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel2); }
+  .rule .r { font-weight: 600; font-size: 14px; }
+  .rule .why { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .pill { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .pill.pos { background: rgba(63,185,80,.15); color: var(--good); }
+  .pill.neg { background: rgba(248,81,73,.15); color: var(--bad); }
+  .pill.dim { background: rgba(139,152,169,.15); color: var(--muted); }
+  code.spec { font-size: 12px; color: var(--accent); word-break: break-all; }
+
+  .checks .chk { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .checks .chk:last-child { border-bottom: none; }
+  .checks .mark { font-size: 18px; line-height: 1.2; }
+  .checks .ok { color: var(--good); } .checks .no { color: var(--warn); }
+  .checks .ex { font-size: 13px; }
+  .checks .co { font-size: 11px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  .verdict { text-align: center; padding: 22px; border-radius: 12px; font-size: 18px; font-weight: 700; }
+  .verdict.pass { background: rgba(63,185,80,.12); color: var(--good); border: 1px solid rgba(63,185,80,.4); }
+  .verdict.part { background: rgba(210,153,34,.12); color: var(--warn); border: 1px solid rgba(210,153,34,.4); }
+
+  .detail-panel { font-size: 12px; color: var(--muted); background: var(--panel2); border: 1px dashed var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; min-height: 20px; }
+  .detail-panel b { color: var(--fg); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>双线因果分析 · 交互仪表盘</h1>
+    <div class="sub">左线 UI特征 → DML建模 → 规则方案 &nbsp;|&nbsp; 右线 行为验证 &nbsp;|&nbsp; 汇合点 两道验证</div>
+  </div>
+  <div class="mode-badge" id="modeBadge">加载中…</div>
+</header>
+
+<main>
+  <!-- 控制面板 -->
+  <div class="controls">
+    <div class="field">
+      <label>样本数 (订单)</label>
+      <input type="number" id="nOrders" value="4000" min="200" max="20000" step="200" />
+    </div>
+    <div class="field">
+      <label>随机种子</label>
+      <input type="number" id="seed" value="42" min="0" max="9999" />
+    </div>
+    <div class="field">
+      <label>留出比例 <span class="val" id="holdoutVal">0.25</span></label>
+      <input type="range" id="holdout" value="0.25" min="0.05" max="0.5" step="0.05" />
+    </div>
+    <button class="run" id="runBtn">▶ 重跑管线</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpis" id="kpis"></div>
+
+  <!-- 流程图 -->
+  <h2 class="sec">流程图 · 点击任一环节看它的数据 <span class="tag merge">管线</span></h2>
+  <div class="detail-panel" id="stepDetail">点击下方任一步骤,这里显示该环节产出的数据摘要。</div>
+  <div class="card">
+    <div class="flow" id="flow"></div>
+  </div>
+
+  <!-- 左线:因果系数 -->
+  <h2 class="sec">左线 · 因果效应:估计 vs 真值 <span class="tag left">DML</span></h2>
+  <div class="card">
+    <h3>每个 UI 特征对转化的因果系数(带 95% 置信区间)</h3>
+    <p class="hint">灰点是埋入的真值(ground truth)。估计系数方向能对上真值、且显著特征的 CI 不跨 0,说明因果管线搭对了。</p>
+    <div class="chart" id="coefChart"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>分人群异质性(按 user_value 二分)</h3>
+      <p class="hint">谁对什么更敏感。</p>
+      <div class="chart" id="hetChart"></div>
+    </div>
+    <div class="card">
+      <h3>右线 · UI → 行为 效应地图</h3>
+      <p class="hint">颜色越红=该 UI 特征越增加此行为(如犹豫)。★=统计显著。</p>
+      <div class="chart" id="heatChart"></div>
+    </div>
+  </div>
+
+  <!-- 规则 & 方案 -->
+  <h2 class="sec">左线 · 规则与改进方案 <span class="tag left">规则/方案</span></h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>硬规则(有实验支撑)</h3>
+      <div id="hardRules"></div>
+      <h3 style="margin-top:16px;">假设池(留给新实验验证)</h3>
+      <div id="hypoPool"></div>
+    </div>
+    <div class="card">
+      <h3>批量改进方案(可接 A/B)</h3>
+      <div id="variants"></div>
+    </div>
+  </div>
+
+  <!-- 右线假设 -->
+  <h2 class="sec">右线 · 行为归纳的卡点假设 <span class="tag right">行为</span></h2>
+  <div class="card"><div id="behaviorHypos"></div></div>
+
+  <!-- 汇合点 -->
+  <h2 class="sec">汇合点 · 两道验证 <span class="tag merge">验证</span></h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>① 行为验证:两张地图对照</h3>
+      <p class="hint">UI→转化 与 UI→行为 的符号是否自洽。</p>
+      <div class="checks" id="behaviorChecks"></div>
+    </div>
+    <div class="card">
+      <h3>② 实验验证:留出 + A/B 代理</h3>
+      <div id="expValidation"></div>
+    </div>
+  </div>
+  <div class="verdict" id="verdict"></div>
+</main>
+
+<script>
+// ============ 内置兜底数据(双击打开、无后端时用)============
+const EMBEDDED_REPORT = {"left_line":{"summary":[{"feature":"n_options","coef":-0.08777054378237248,"se":0.01308571776337638,"ci95":[-0.11341855059859018,-0.06212253696615477],"significant":true,"direction":"↓转化"},{"feature":"info_density","coef":-0.07564975634760197,"se":0.04056690512466729,"ci95":[-0.15516089039194986,0.00386137769674591],"significant":false,"direction":"↓转化"},{"feature":"promo_prominence","coef":0.10770511881136703,"se":0.02766902083756208,"ci95":[0.05347383796974536,0.1619363996529887],"significant":true,"direction":"↑转化"},{"feature":"default_guided","coef":0.06331858284848167,"se":0.01650264202206311,"ci95":[0.030973404485237978,0.09566376121172537],"significant":true,"direction":"↑转化"},{"feature":"action_cost","coef":-0.04908395165281733,"se":0.03880549685365528,"ci95":[-0.12514272548598168,0.026974822180347025],"significant":false,"direction":"↓转化"}],"heterogeneous":{"user_value_高":{"n_options":-0.086,"info_density":-0.039,"promo_prominence":0.104,"default_guided":0.062,"action_cost":-0.02},"user_value_低":{"n_options":-0.082,"info_density":-0.09,"promo_prominence":0.114,"default_guided":0.046,"action_cost":-0.04}},"holdout":{"pred_high_group_cr":0.6686868686868687,"pred_low_group_cr":0.3287128712871287,"direction_hit":true,"lift":0.33997399739973994},"sum_check":{"feature_delta":{"n_options":-0.621,"info_density":-0.238,"promo_prominence":-0.009,"default_guided":0.005,"action_cost":0.0},"predicted_logit_diff":0.07183039231017058}},"rules":{"hard_rules":[{"feature":"n_options","rule":"选项数量控制在 3 个以内","reason":"选项过多显著拉低转化","coef":-0.088,"ci95":[-0.11341855059859018,-0.06212253696615477]},{"feature":"promo_prominence","rule":"优惠信息放大、置顶展示","reason":"醒目优惠显著提升转化","coef":0.108,"ci95":[0.05347383796974536,0.1619363996529887]},{"feature":"default_guided","rule":"为主推项加默认引导/推荐标","reason":"默认引导降低决策成本","coef":0.063,"ci95":[0.030973404485237978,0.09566376121172537]}],"hypothesis_pool":[{"feature":"info_density","note":"效应不显著,置信区间跨0,留给新实验验证","coef":-0.076},{"feature":"action_cost","note":"效应不显著,置信区间跨0,留给新实验验证","coef":-0.049}]},"variants":{"variants":[{"variant_id":"V1","page_spec":{"n_options":3,"info_density":0.3,"promo_prominence":0.8,"default_guided":1,"action_cost":0.4},"applied_rules":["选项数量控制在 3 个以内","优惠信息放大、置顶展示","为主推项加默认引导/推荐标"]},{"variant_id":"V2","page_spec":{"n_options":3,"info_density":0.3,"promo_prominence":0.8,"default_guided":1,"action_cost":0.30000000000000004},"applied_rules":["选项数量控制在 3 个以内","优惠信息放大、置顶展示","为主推项加默认引导/推荐标"]},{"variant_id":"V3","page_spec":{"n_options":3,"info_density":0.3,"promo_prominence":0.8,"default_guided":1,"action_cost":0.2},"applied_rules":["选项数量控制在 3 个以内","优惠信息放大、置顶展示","为主推项加默认引导/推荐标"]}]},"behavior_hypotheses":{"hypotheses":[{"behavior":"options_repeat_clicks","pattern":"流失人群该指标更高","hypothesis":"options_repeat_clicks 与转化相关,疑似卡点","converted_mean":1.492,"dropped_mean":3.743},{"behavior":"path_len_to_cta","pattern":"流失人群该指标更高","hypothesis":"path_len_to_cta 影响流程顺滑度","converted_mean":13.969,"dropped_mean":15.255}]},"ui_behavior_map":{"options_repeat_clicks":{"n_options":{"coef":1.449,"significant":true},"info_density":{"coef":0.07,"significant":false},"promo_prominence":{"coef":-0.127,"significant":false},"default_guided":{"coef":-0.052,"significant":false},"action_cost":{"coef":-0.111,"significant":false}},"scroll_depth":{"n_options":{"coef":0.0,"significant":false},"info_density":{"coef":-0.0,"significant":false},"promo_prominence":{"coef":0.001,"significant":false},"default_guided":{"coef":0.0,"significant":false},"action_cost":{"coef":-0.001,"significant":false}},"options_attention":{"n_options":{"coef":0.103,"significant":true},"info_density":{"coef":0.002,"significant":false},"promo_prominence":{"coef":-0.02,"significant":true},"default_guided":{"coef":-0.011,"significant":false},"action_cost":{"coef":-0.315,"significant":true}},"path_len_to_cta":{"n_options":{"coef":1.359,"significant":true},"info_density":{"coef":0.087,"significant":false},"promo_prominence":{"coef":-0.035,"significant":false},"default_guided":{"coef":0.019,"significant":false},"action_cost":{"coef":2.319,"significant":true}}},"converge":{"behavior_validation":{"checks":[{"feature":"n_options","conversion_coef":-0.088,"hesitation_behavior_coef":1.449,"sign_consistent":true,"consistent":true,"explanation":"n_options 降低转化且增加犹豫行为,符号自洽且显著,行为验证通过"},{"feature":"promo_prominence","conversion_coef":0.108,"hesitation_behavior_coef":-0.127,"sign_consistent":true,"consistent":false,"explanation":"promo_prominence 提升转化且减少犹豫行为,符号自洽但行为效应未达显著,证据偏弱"},{"feature":"default_guided","conversion_coef":0.063,"hesitation_behavior_coef":-0.052,"sign_consistent":true,"consistent":false,"explanation":"default_guided 提升转化且减少犹豫行为,符号自洽但行为效应未达显著,证据偏弱"}],"passed":1,"sign_passed":3,"total":3},"experiment_validation":{"holdout_direction_hit":true,"holdout_lift":0.34,"ab_predicted_logit_diff":0.0718,"ab_direction_reasonable":true},"both_pass":true},"meta":{"true_effects":{"n_options":-0.45,"info_density":-0.2,"promo_prominence":0.55,"default_guided":0.35,"action_cost":-0.3},"ai_mode":"[AI] 确定性 mock(未设 ANTHROPIC_API_KEY)","use_real_ai":false,"params":{"n_orders":4000,"seed":42,"holdout_frac":0.25},"n_samples":4000,"conversion_rate":0.51225,"x_names":["user_value","is_returning","order_amount_z","device_ios"],"t_candidates":["n_options","info_density","promo_prominence","default_guided","action_cost"],"t_modeling":["n_options","info_density","promo_prominence","default_guided","action_cost"],"behavior_names":["options_repeat_clicks","scroll_depth","options_attention","path_len_to_cta"]}};
+
+const FEATURE_ZH = {
+  n_options: "选项数量", info_density: "信息密度", promo_prominence: "优惠醒目度",
+  default_guided: "默认引导", action_cost: "行动成本"
+};
+const BEHAV_ZH = {
+  options_repeat_clicks: "选项区重复点击", scroll_depth: "滑动深度",
+  options_attention: "选项区注意力", path_len_to_cta: "到支付路径长度"
+};
+const zh = (k) => FEATURE_ZH[k] || BEHAV_ZH[k] || k;
+
+let charts = {};
+function makeChart(id) {
+  if (charts[id]) charts[id].dispose();
+  charts[id] = echarts.init(document.getElementById(id), 'dark');
+  return charts[id];
+}
+const BASE_OPT = { backgroundColor: 'transparent', textStyle: { color: '#e6edf3' } };
+
+// ============ 是否有后端 ============
+const HAS_BACKEND = location.protocol.startsWith('http');
+
+async function fetchRun(params) {
+  const q = new URLSearchParams(params).toString();
+  const res = await fetch('/api/run?' + q);
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || res.status); }
+  return res.json();
+}
+
+// ============ 渲染 ============
+function render(rep) {
+  renderMode(rep.meta);
+  renderKpis(rep);
+  renderFlow(rep);
+  renderCoef(rep);
+  renderHet(rep);
+  renderHeat(rep);
+  renderRules(rep.rules);
+  renderVariants(rep.variants);
+  renderBehaviorHypos(rep.behavior_hypotheses);
+  renderChecks(rep.converge);
+  renderVerdict(rep.converge);
+}
+
+function renderMode(meta) {
+  const b = document.getElementById('modeBadge');
+  b.textContent = meta.ai_mode + (HAS_BACKEND ? " · 后端已连接" : " · 静态内置数据");
+  b.classList.toggle('mode-live', !!meta.use_real_ai);
+}
+
+function renderKpis(rep) {
+  const m = rep.meta, c = rep.converge;
+  const items = [
+    { k: '样本数', v: m.n_samples.toLocaleString() },
+    { k: '转化率', v: (m.conversion_rate * 100).toFixed(1) + '%' },
+    { k: '留出验证 lift', v: (c.experiment_validation.holdout_lift >= 0 ? '+' : '') + c.experiment_validation.holdout_lift.toFixed(2), cls: c.experiment_validation.holdout_direction_hit ? 'good' : 'bad' },
+    { k: '两道验证', v: c.both_pass ? '✅ 通过' : '⚠️ 部分', cls: c.both_pass ? 'good' : 'warn' },
+  ];
+  document.getElementById('kpis').innerHTML = items.map(i =>
+    `<div class="kpi"><div class="k">${i.k}</div><div class="v ${i.cls || ''}">${i.v}</div></div>`).join('');
+}
+
+function renderFlow(rep) {
+  const m = rep.meta;
+  const left = [
+    { t: '1·原始数据', d: `${m.n_samples} 样本 · 转化率 ${(m.conversion_rate*100).toFixed(1)}%`, ai: false, detail: `页面JSON + 背景X(${m.x_names.join(', ')})+ 坐标流 + 转化标签` },
+    { t: '2·AI 抽特征', d: `候选 ${m.t_candidates.length} → 入模 ${m.t_modeling.length}`, ai: true, detail: `T候选池: ${m.t_candidates.map(zh).join('、')}` },
+    { t: '3·DML 建模', d: `${rep.left_line.summary.filter(s=>s.significant).length} 个显著特征`, ai: false, detail: rep.left_line.summary.map(s=>`${zh(s.feature)}: ${s.coef.toFixed(3)} ${s.significant?'显著':'不显著'}`).join(' | ') },
+    { t: '4·翻译规则', d: `硬规则 ${rep.rules.hard_rules.length} · 假设 ${rep.rules.hypothesis_pool.length}`, ai: true, detail: rep.rules.hard_rules.map(r=>r.rule).join(' | ') },
+    { t: '5·方案生成', d: `${rep.variants.variants.length} 个候选方案`, ai: true, detail: rep.variants.variants.map(v=>v.variant_id).join('、') + ' 可直接接 A/B' },
+  ];
+  const right = [
+    { t: '2·坐标→行为', d: `${m.behavior_names.length} 个行为指标`, ai: false, detail: m.behavior_names.map(zh).join('、') },
+    { t: '3·AI 归纳假设', d: `${rep.behavior_hypotheses.hypotheses.length} 条卡点假设`, ai: true, detail: rep.behavior_hypotheses.hypotheses.map(h=>zh(h.behavior)).join('、') },
+    { t: '4·复用 DML', d: `UI → 行为 效应地图`, ai: false, detail: '同一套 DML 产出 UI 对行为的因果效应' },
+  ];
+  const merge = [
+    { t: '行为验证', d: `${rep.converge.behavior_validation.sign_passed}/${rep.converge.behavior_validation.total} 符号自洽`, ai: false, detail: '两张地图对照,符号必须一致' },
+    { t: '实验验证', d: `留出命中=${rep.converge.experiment_validation.holdout_direction_hit ? '是':'否'}`, ai: false, detail: `lift ${rep.converge.experiment_validation.holdout_lift.toFixed(2)}` },
+  ];
+  const col = (title, arr, cls) => `<div class="flow-line"><h4>${title}</h4>` +
+    arr.map((s,i)=>`<div class="step ${cls}" data-detail="${encodeURIComponent(s.detail)}">
+      ${s.ai?'<span class="ai">◆AI</span>':''}<div class="t">${s.t}</div><div class="d">${s.d}</div></div>`).join('') + `</div>`;
+  document.getElementById('flow').innerHTML =
+    col('左线 · UI因果', left, 'left') + col('右线 · 行为验证', right, 'right') + col('汇合 · 两道验证', merge, 'merge');
+  document.querySelectorAll('.step').forEach(el => el.addEventListener('click', () => {
+    document.getElementById('stepDetail').innerHTML = '<b>' + el.querySelector('.t').textContent + '</b> — ' + decodeURIComponent(el.dataset.detail);
+  }));
+}
+
+function renderCoef(rep) {
+  const s = rep.left_line.summary, tv = rep.meta.true_effects;
+  const names = s.map(r => zh(r.feature));
+  const trueVals = s.map(r => [tv[r.feature], r.feature]);
+  // 用 custom series 画置信区间横线 + 端点
+  const ciData = s.map((r, i) => [i, r.ci95[0], r.ci95[1]]);
+  const ch = makeChart('coefChart');
+  ch.setOption(Object.assign({}, BASE_OPT, {
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' },
+      formatter: p => { const r = s[p[0].dataIndex];
+        return `${zh(r.feature)}<br/>估计: ${r.coef.toFixed(3)}<br/>CI95: [${r.ci95[0].toFixed(3)}, ${r.ci95[1].toFixed(3)}]<br/>真值: ${tv[r.feature]}<br/>${r.significant?'✅ 显著':'○ 不显著'}`; } },
+    legend: { data: ['估计系数', '95%CI', '真值'], top: 0, textStyle: { color: '#8b98a9' } },
+    grid: { left: 90, right: 20, top: 40, bottom: 30 },
+    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#2a3140' } } },
+    yAxis: { type: 'category', data: names, axisLine: { lineStyle: { color: '#2a3140' } } },
+    series: [
+      { name: '估计系数', type: 'bar', barWidth: 14,
+        data: s.map(r => ({ value: r.coef, itemStyle: { color: r.significant ? (r.coef>=0?'#3fb950':'#f85149') : '#4b5563' } })),
+        markLine: { symbol: 'none', silent: true, data: [{ xAxis: 0 }], lineStyle: { color: '#8b98a9', type: 'dashed' } } },
+      { name: '95%CI', type: 'custom', data: ciData, z: 5,
+        renderItem: (params, api) => {
+          const yi = api.value(0);
+          const p0 = api.coord([api.value(1), yi]);
+          const p1 = api.coord([api.value(2), yi]);
+          const h = 5;
+          return { type: 'group', children: [
+            { type: 'line', shape: { x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1] }, style: { stroke: '#c9d1d9', lineWidth: 2 } },
+            { type: 'line', shape: { x1: p0[0], y1: p0[1]-h, x2: p0[0], y2: p0[1]+h }, style: { stroke: '#c9d1d9', lineWidth: 2 } },
+            { type: 'line', shape: { x1: p1[0], y1: p1[1]-h, x2: p1[0], y2: p1[1]+h }, style: { stroke: '#c9d1d9', lineWidth: 2 } },
+          ] };
+        } },
+      { name: '真值', type: 'scatter', data: trueVals.map((v,i)=>[v[0],i]), symbol: 'diamond', symbolSize: 13, z: 10,
+        itemStyle: { color: '#a371f7', borderColor: '#fff', borderWidth: 1 } },
+    ]
+  }));
+}
+
+function renderHet(rep) {
+  const het = rep.left_line.heterogeneous;
+  const groups = Object.keys(het);
+  const feats = Object.keys(het[groups[0]]);
+  const ch = makeChart('hetChart');
+  ch.setOption(Object.assign({}, BASE_OPT, {
+    tooltip: { trigger: 'axis' },
+    legend: { data: groups, top: 0, textStyle: { color: '#8b98a9' } },
+    grid: { left: 80, right: 20, top: 40, bottom: 30 },
+    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#2a3140' } } },
+    yAxis: { type: 'category', data: feats.map(zh) },
+    series: groups.map((g,gi)=>({ name: g, type: 'bar',
+      data: feats.map(f=>het[g][f]),
+      itemStyle: { color: gi===0 ? '#58a6ff' : '#f778ba' } }))
+  }));
+}
+
+function renderHeat(rep) {
+  const map = rep.ui_behavior_map;
+  const behaviors = Object.keys(map);
+  const feats = Object.keys(map[behaviors[0]]);
+  const data = [];
+  let maxAbs = 0.001;
+  behaviors.forEach((b, yi) => feats.forEach((f, xi) => {
+    const cell = map[b][f];
+    maxAbs = Math.max(maxAbs, Math.abs(cell.coef));
+    data.push([xi, yi, cell.coef, cell.significant]);
+  }));
+  const ch = makeChart('heatChart');
+  ch.setOption(Object.assign({}, BASE_OPT, {
+    tooltip: { formatter: p => `${zh(behaviors[p.value[1]])} ← ${zh(feats[p.value[0]])}<br/>系数: ${p.value[2].toFixed(3)}${p.value[3]?' ★显著':''}` },
+    grid: { left: 130, right: 20, top: 10, bottom: 70 },
+    xAxis: { type: 'category', data: feats.map(zh), axisLabel: { rotate: 30, interval: 0 }, splitArea: { show: true } },
+    yAxis: { type: 'category', data: behaviors.map(zh), splitArea: { show: true } },
+    visualMap: { min: -maxAbs, max: maxAbs, calculable: true, orient: 'horizontal', left: 'center', bottom: 0,
+      inRange: { color: ['#58a6ff', '#161b22', '#f85149'] }, textStyle: { color: '#8b98a9' } },
+    series: [{ type: 'heatmap', data: data.map(d=>[d[0],d[1],d[2]]),
+      label: { show: true, formatter: p => (data[p.dataIndex][3]?'★':'') + p.value[2].toFixed(2), color: '#e6edf3', fontSize: 10 } }]
+  }));
+}
+
+function renderRules(rules) {
+  document.getElementById('hardRules').innerHTML = rules.hard_rules.map(r => {
+    const cls = r.coef >= 0 ? 'pos' : 'neg';
+    return `<div class="rule"><div class="r">${r.rule}<span class="pill ${cls}">${r.coef>=0?'+':''}${r.coef} </span></div>
+      <div class="why">${zh(r.feature)} · ${r.reason} · CI[${r.ci95[0].toFixed(2)}, ${r.ci95[1].toFixed(2)}]</div></div>`;
+  }).join('');
+  document.getElementById('hypoPool').innerHTML = rules.hypothesis_pool.map(h =>
+    `<div class="hypo"><div class="r">${zh(h.feature)}<span class="pill dim">${h.coef}</span></div><div class="why">${h.note}</div></div>`).join('') || '<div class="why">无</div>';
+}
+
+function renderVariants(variants) {
+  document.getElementById('variants').innerHTML = variants.variants.map(v =>
+    `<div class="variant"><div class="r">${v.variant_id}</div>
+      <code class="spec">${Object.entries(v.page_spec).map(([k,val])=>`${zh(k)}=${typeof val==='number'?(+val.toFixed(2)):val}`).join(' · ')}</code></div>`).join('');
+}
+
+function renderBehaviorHypos(bh) {
+  document.getElementById('behaviorHypos').innerHTML = bh.hypotheses.map(h =>
+    `<div class="hypo"><div class="r">${zh(h.behavior)}</div>
+      <div class="why">${h.hypothesis} — 转化人群均值 <b>${h.converted_mean}</b> vs 流失人群 <b>${h.dropped_mean}</b>(${h.pattern})</div></div>`).join('');
+}
+
+function renderChecks(conv) {
+  const bv = conv.behavior_validation;
+  document.getElementById('behaviorChecks').innerHTML = bv.checks.map(c =>
+    `<div class="chk"><div class="mark ${c.consistent?'ok':'no'}">${c.consistent?'✓':'△'}</div>
+      <div><div class="ex">${c.explanation}</div>
+      <div class="co">转化coef ${c.conversion_coef} · 行为coef ${c.hesitation_behavior_coef} · ${c.consistent?'显著自洽':'方向自洽/证据偏弱'}</div></div></div>`).join('');
+  const ev = conv.experiment_validation;
+  document.getElementById('expValidation').innerHTML = `
+    <div class="chk"><div class="mark ${ev.holdout_direction_hit?'ok':'no'}">${ev.holdout_direction_hit?'✓':'△'}</div>
+      <div><div class="ex">留出验证:预测高转化组 vs 低转化组方向命中</div>
+      <div class="co">lift ${ev.holdout_lift>=0?'+':''}${ev.holdout_lift.toFixed(3)}</div></div></div>
+    <div class="chk"><div class="mark ${ev.ab_direction_reasonable?'ok':'no'}">${ev.ab_direction_reasonable?'✓':'△'}</div>
+      <div><div class="ex">A/B 代理:系数加总预测整包差异方向合理</div>
+      <div class="co">预测 logit 差 ${ev.ab_predicted_logit_diff>=0?'+':''}${ev.ab_predicted_logit_diff}</div></div></div>`;
+}
+
+function renderVerdict(conv) {
+  const el = document.getElementById('verdict');
+  el.className = 'verdict ' + (conv.both_pass ? 'pass' : 'part');
+  el.textContent = conv.both_pass
+    ? '✅ 两道验证通过 — AI 的每步输出都被真实实验校准'
+    : '⚠️ 部分通过,需复核 — 存在符号不自洽或留出未命中';
+}
+
+// ============ 交互:重跑 ============
+const $ = id => document.getElementById(id);
+$('holdout').addEventListener('input', e => $('holdoutVal').textContent = (+e.target.value).toFixed(2));
+
+$('runBtn').addEventListener('click', async () => {
+  if (!HAS_BACKEND) {
+    $('status').textContent = '⚠️ 未连后端:请用 ./venv/bin/python server.py 启动后访问 http://127.0.0.1:5000 才能调参重跑';
+    return;
+  }
+  const btn = $('runBtn'); btn.disabled = true; $('status').textContent = '⏳ 管线运行中…';
+  try {
+    const rep = await fetchRun({ n_orders: $('nOrders').value, seed: $('seed').value, holdout: $('holdout').value });
+    render(rep);
+    $('status').textContent = '✅ 完成 · ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    $('status').textContent = '❌ ' + e.message;
+  } finally { btn.disabled = false; }
+});
+
+// ============ 初始加载 ============
+(async function init() {
+  let rep = EMBEDDED_REPORT;
+  if (HAS_BACKEND) {
+    try { const r = await fetch('/api/report'); if (r.ok) rep = await r.json(); } catch (e) {}
+  }
+  render(rep);
+  window.addEventListener('resize', () => Object.values(charts).forEach(c => c.resize()));
+})();
+</script>
+</body>
+</html>
