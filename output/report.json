@@ -1,0 +1,336 @@
+{
+  "left_line": {
+    "summary": [
+      {
+        "feature": "n_options",
+        "coef": -0.08777054378237248,
+        "se": 0.01308571776337638,
+        "ci95": [
+          -0.11341855059859018,
+          -0.06212253696615477
+        ],
+        "significant": true,
+        "direction": "↓转化"
+      },
+      {
+        "feature": "info_density",
+        "coef": -0.07564975634760197,
+        "se": 0.04056690512466729,
+        "ci95": [
+          -0.15516089039194986,
+          0.00386137769674591
+        ],
+        "significant": false,
+        "direction": "↓转化"
+      },
+      {
+        "feature": "promo_prominence",
+        "coef": 0.10770511881136703,
+        "se": 0.02766902083756208,
+        "ci95": [
+          0.05347383796974536,
+          0.1619363996529887
+        ],
+        "significant": true,
+        "direction": "↑转化"
+      },
+      {
+        "feature": "default_guided",
+        "coef": 0.06331858284848167,
+        "se": 0.01650264202206311,
+        "ci95": [
+          0.030973404485237978,
+          0.09566376121172537
+        ],
+        "significant": true,
+        "direction": "↑转化"
+      },
+      {
+        "feature": "action_cost",
+        "coef": -0.04908395165281733,
+        "se": 0.03880549685365528,
+        "ci95": [
+          -0.12514272548598168,
+          0.026974822180347025
+        ],
+        "significant": false,
+        "direction": "↓转化"
+      }
+    ],
+    "heterogeneous": {
+      "user_value_高": {
+        "n_options": -0.086,
+        "info_density": -0.039,
+        "promo_prominence": 0.104,
+        "default_guided": 0.062,
+        "action_cost": -0.02
+      },
+      "user_value_低": {
+        "n_options": -0.082,
+        "info_density": -0.09,
+        "promo_prominence": 0.114,
+        "default_guided": 0.046,
+        "action_cost": -0.04
+      }
+    },
+    "holdout": {
+      "pred_high_group_cr": 0.6686868686868687,
+      "pred_low_group_cr": 0.3287128712871287,
+      "direction_hit": true,
+      "lift": 0.33997399739973994
+    },
+    "sum_check": {
+      "feature_delta": {
+        "n_options": -0.621,
+        "info_density": -0.238,
+        "promo_prominence": -0.009,
+        "default_guided": 0.005,
+        "action_cost": 0.0
+      },
+      "predicted_logit_diff": 0.07183039231017058
+    }
+  },
+  "rules": {
+    "hard_rules": [
+      {
+        "feature": "n_options",
+        "rule": "选项数量控制在 3 个以内",
+        "reason": "选项过多显著拉低转化",
+        "coef": -0.088,
+        "ci95": [
+          -0.11341855059859018,
+          -0.06212253696615477
+        ]
+      },
+      {
+        "feature": "promo_prominence",
+        "rule": "优惠信息放大、置顶展示",
+        "reason": "醒目优惠显著提升转化",
+        "coef": 0.108,
+        "ci95": [
+          0.05347383796974536,
+          0.1619363996529887
+        ]
+      },
+      {
+        "feature": "default_guided",
+        "rule": "为主推项加默认引导/推荐标",
+        "reason": "默认引导降低决策成本",
+        "coef": 0.063,
+        "ci95": [
+          0.030973404485237978,
+          0.09566376121172537
+        ]
+      }
+    ],
+    "hypothesis_pool": [
+      {
+        "feature": "info_density",
+        "note": "效应不显著,置信区间跨0,留给新实验验证",
+        "coef": -0.076
+      },
+      {
+        "feature": "action_cost",
+        "note": "效应不显著,置信区间跨0,留给新实验验证",
+        "coef": -0.049
+      }
+    ]
+  },
+  "variants": {
+    "variants": [
+      {
+        "variant_id": "V1",
+        "page_spec": {
+          "n_options": 3,
+          "info_density": 0.3,
+          "promo_prominence": 0.8,
+          "default_guided": 1,
+          "action_cost": 0.4
+        },
+        "applied_rules": [
+          "选项数量控制在 3 个以内",
+          "优惠信息放大、置顶展示",
+          "为主推项加默认引导/推荐标"
+        ]
+      },
+      {
+        "variant_id": "V2",
+        "page_spec": {
+          "n_options": 3,
+          "info_density": 0.3,
+          "promo_prominence": 0.8,
+          "default_guided": 1,
+          "action_cost": 0.30000000000000004
+        },
+        "applied_rules": [
+          "选项数量控制在 3 个以内",
+          "优惠信息放大、置顶展示",
+          "为主推项加默认引导/推荐标"
+        ]
+      },
+      {
+        "variant_id": "V3",
+        "page_spec": {
+          "n_options": 3,
+          "info_density": 0.3,
+          "promo_prominence": 0.8,
+          "default_guided": 1,
+          "action_cost": 0.2
+        },
+        "applied_rules": [
+          "选项数量控制在 3 个以内",
+          "优惠信息放大、置顶展示",
+          "为主推项加默认引导/推荐标"
+        ]
+      }
+    ]
+  },
+  "behavior_hypotheses": {
+    "hypotheses": [
+      {
+        "behavior": "options_repeat_clicks",
+        "pattern": "流失人群该指标更高",
+        "hypothesis": "options_repeat_clicks 与转化相关,疑似卡点",
+        "converted_mean": 1.492,
+        "dropped_mean": 3.743
+      },
+      {
+        "behavior": "path_len_to_cta",
+        "pattern": "流失人群该指标更高",
+        "hypothesis": "path_len_to_cta 影响流程顺滑度",
+        "converted_mean": 13.969,
+        "dropped_mean": 15.255
+      }
+    ]
+  },
+  "ui_behavior_map": {
+    "options_repeat_clicks": {
+      "n_options": {
+        "coef": 1.449,
+        "significant": true
+      },
+      "info_density": {
+        "coef": 0.07,
+        "significant": false
+      },
+      "promo_prominence": {
+        "coef": -0.127,
+        "significant": false
+      },
+      "default_guided": {
+        "coef": -0.052,
+        "significant": false
+      },
+      "action_cost": {
+        "coef": -0.111,
+        "significant": false
+      }
+    },
+    "scroll_depth": {
+      "n_options": {
+        "coef": 0.0,
+        "significant": false
+      },
+      "info_density": {
+        "coef": -0.0,
+        "significant": false
+      },
+      "promo_prominence": {
+        "coef": 0.001,
+        "significant": false
+      },
+      "default_guided": {
+        "coef": 0.0,
+        "significant": false
+      },
+      "action_cost": {
+        "coef": -0.001,
+        "significant": false
+      }
+    },
+    "options_attention": {
+      "n_options": {
+        "coef": 0.103,
+        "significant": true
+      },
+      "info_density": {
+        "coef": 0.002,
+        "significant": false
+      },
+      "promo_prominence": {
+        "coef": -0.02,
+        "significant": true
+      },
+      "default_guided": {
+        "coef": -0.011,
+        "significant": false
+      },
+      "action_cost": {
+        "coef": -0.315,
+        "significant": true
+      }
+    },
+    "path_len_to_cta": {
+      "n_options": {
+        "coef": 1.359,
+        "significant": true
+      },
+      "info_density": {
+        "coef": 0.087,
+        "significant": false
+      },
+      "promo_prominence": {
+        "coef": -0.035,
+        "significant": false
+      },
+      "default_guided": {
+        "coef": 0.019,
+        "significant": false
+      },
+      "action_cost": {
+        "coef": 2.319,
+        "significant": true
+      }
+    }
+  },
+  "converge": {
+    "behavior_validation": {
+      "checks": [
+        {
+          "feature": "n_options",
+          "conversion_coef": -0.088,
+          "hesitation_behavior_coef": 1.449,
+          "sign_consistent": true,
+          "consistent": true,
+          "explanation": "n_options 降低转化且增加犹豫行为,符号自洽且显著,行为验证通过"
+        },
+        {
+          "feature": "promo_prominence",
+          "conversion_coef": 0.108,
+          "hesitation_behavior_coef": -0.127,
+          "sign_consistent": true,
+          "consistent": false,
+          "explanation": "promo_prominence 提升转化且减少犹豫行为,符号自洽但行为效应未达显著,证据偏弱"
+        },
+        {
+          "feature": "default_guided",
+          "conversion_coef": 0.063,
+          "hesitation_behavior_coef": -0.052,
+          "sign_consistent": true,
+          "consistent": false,
+          "explanation": "default_guided 提升转化且减少犹豫行为,符号自洽但行为效应未达显著,证据偏弱"
+        }
+      ],
+      "passed": 1,
+      "sign_passed": 3,
+      "total": 3
+    },
+    "experiment_validation": {
+      "holdout_direction_hit": true,
+      "holdout_lift": 0.34,
+      "ab_predicted_logit_diff": 0.0718,
+      "ab_direction_reasonable": true
+    },
+    "both_pass": true
+  }
+}
